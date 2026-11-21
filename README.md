@@ -1,5 +1,7 @@
 # Halo Probing: A Local-Scale Sampling Operator for Adaptive Particle Discretizations
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24420333.svg)](https://doi.org/10.5281/zenodo.24420333)
+
 **光晕探测：自适应粒子离散中的局部尺度采样算子**
 
 Technical preprint · 2026-11-21 · Chris Liu
