@@ -1,6 +1,6 @@
 # Halo Probing: A Local-Scale Sampling Operator for Adaptive Particle Discretizations
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24420333.svg)](https://doi.org/10.5281/zenodo.24420333)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24420332.svg)](https://doi.org/10.5281/zenodo.24420332)
 
 **光晕探测：自适应粒子离散中的局部尺度采样算子**
 
@@ -33,7 +33,12 @@ resolution), analytic or dense-stencil compensation of the missing kernel contri
 density-driven spawning of new particles, and a conservative particle↔cell transfer.
 Measured end to end, the seam deficit (0.90 ρ0) is repaired to 0.96 ρ0, spawned particles
 reproduce the target density to 0.8%, and the transfer conserves mass and momentum to
-10⁻¹⁷ per operation. Repeated round trips, however, project the fine structure onto the
+10⁻¹⁷ per operation. The seam result is reproduced on the flow field of an independent
+mature solver (PySPH, three-dimensional dam break): converting the bottom 45% of the mass to
+a level representation reduces the degrees of freedom by 39.8% while lowering the mean seam
+density error from 10.8% to 4.4%. The same solver reproduces the Martin & Moyce (1952)
+dam-break front within 0.22 column widths, which sets the error budget against which any
+hybrid must be judged. Repeated round trips, however, project the fine structure onto the
 level representation: the weighted variance of a mass distribution grows by 11% after one
 round trip, which bounds the algorithm to predominantly one-way conversion.
 
@@ -406,6 +411,81 @@ advisable.
 Taken together, the algorithm converts a local measurement construction into a usable hybrid
 interface with explicit, measured validity conditions.
 
+### 6.7 Validation on a mature solver
+
+The transition results above were obtained with the reference implementation. To exclude an
+implementation artefact, the frozen-field test was repeated on the flow field of an
+independent, mature solver: PySPH 1.0b2 (WCSPH), three-dimensional dam break, 9360 fluid
+particles, particle spacing 0.04 m, `h = 0.052 m`, snapshot at `t = 0.45` (the full
+simulation contains 24 672 particles including boundaries and runs in 65 s). The lowest 45%
+of the mass by vertical position was converted to level cells, and the seam was compensated
+with the analytic plane solution.
+
+| Quantity | Result |
+|---|---|
+| degrees of freedom | 5148 particles + 491 cells = **−39.8%** |
+| seam band (2234 particles), mean error | **10.78% → 4.38%** |
+| median | 3.13 → **1.16%** |
+| 95th percentile | 34.5 → **17.2%** |
+| all retained particles, mean error | 1.90% (p95 13.1%) |
+| mass / momentum residual | 1.1 × 10⁻¹³ / 2.3 × 10⁻¹³ (relative ≈ 2 × 10⁻¹⁶) |
+
+The same trade-off appears on a foreign flow field: the mean seam error is roughly halved,
+the degrees of freedom fall by about 40%, and the tail of the error distribution remains
+(17% at the 95th percentile).
+
+A separate control on the reference implementation shows that the level cell size must match
+the particle support. Converting the same snapshot with cell sizes of 1.4, 2.0 and 3.0
+particle spacings (`s = h/1.15`) gives mean seam errors of 6.34%, **3.83%** and 4.68%
+respectively: cells finer than about `2s` become under-populated (two to three particles per
+cell) and their density becomes noisy. The optimum, `≈ 2s ≈ 1.7h`, lies inside the `Δ ≤ 2h`
+criterion of §6.1.
+
+### 6.8 Comparison with experimental data
+
+The accuracy of the mature solver itself was quantified against two published dam-break
+experiments whose digitised data are distributed with the solver: Martin & Moyce (1952) and
+Koshizuka & Oka (1996). The front position `Z/L` is plotted against `T = t√(2g/L)`.
+
+| `T` | PySPH `Z/L` | Koshizuka & Oka | Martin & Moyce (1) | Martin & Moyce (2) |
+|---|---|---|---|---|
+| 1.0 | 1.51 | 1.40 | 1.33 | 1.33 |
+| 2.0 | 2.61 | 2.30 | 2.35 | 2.30 |
+| 3.0 | 3.96 | 3.47 | 3.79 | 3.64 |
+
+| Comparison | RMS (`Z/L`) | maximum deviation |
+|---|---|---|
+| versus Koshizuka & Oka (1996) | 0.306 | 0.575 |
+| versus Martin & Moyce (1952, set 1) | **0.223** | 0.278 |
+
+The simulated front consistently runs ahead of the experiments at large `T`, the familiar
+behaviour of weakly compressible SPH at moderate resolution. Two consequences follow. First,
+the error budget for any hybrid discretisation is of order `0.2 Z/L`: a transition that
+perturbs the front by more than this is not acceptable. Second, the seam density error
+reported in §6.7 (4.4%) cannot be converted into a front-position error without running a
+dynamic hybrid; the present work therefore establishes numerical admissibility, not physical
+impact.
+
+### 6.9 Where the construction is useful
+
+| Property | Evidence | Boundary |
+|---|---|---|
+| Samples the field where no particle exists | the kernel can only sample at particle positions; a virtual point is the only way to read across a seam | the sole structural advantage |
+| Repairs the seam density | mean seam error 10.8% → 4.4% (independent solver); exact for a plane | requires `R ≥ 5h`, band `2h` |
+| Supplies directional information | split-placement noise −41% in resolvable voids | neutral on uniform arrangements |
+| Orients spawning | offsets ≤ 0.15 `s`, directed by empty directions | small gain, not essential |
+| Geometric input to the legality gate | pass/reject table over five seams | the gate itself does not need probes |
+| Controllable cost | 6 probes outside the band (negligible), dense stencil inside (5–10% of particles) | ≈10% overhead in the band |
+
+The negative results are equally part of the characterisation (smoothing of `h`, structure
+detection, anisotropy estimation, six-probe compensation, probe-defined spawn counts,
+repeated round trips; §5 and §6.5).
+
+The construction is therefore useful in one situation and one only: **when a second
+representation exists and material must cross between the two**. In a
+single-representation particle solver it has no runtime role, and its cost is better spent
+elsewhere.
+
 ---
 
 ## 7. Discussion
@@ -449,6 +529,8 @@ however, exceeds what a sparse template provides (§5.5).
   (`Δ_level > 2h`, §6.1);
 - Material is transferred back and forth across the same seam repeatedly: the exchange is
   conservative but not idempotent and diffuses the fine structure (§6.5).
+- The discretisation has only one representation: the construction then has no runtime role,
+  and its cost is better spent on resolution (§6.9).
 
 **Uses evaluated without gain**: smoothing of `h` (U2), isolated-structure detection,
 anisotropic smoothing-length estimation, and count-based placement (U3).
@@ -471,6 +553,11 @@ planar integral or a dense stencil (512–1000 points; recovery 0.82–0.95 at `
 density-driven spawning (interior density 1.008 ± 0.035; seam layer 0.774 → 0.962) and a
 conservative transfer (`1.4 × 10⁻¹⁷`). The remaining bound is long-term: repeated round
 trips diffuse the fine structure, so conversion should be predominantly one way.
+
+The construction is, in one sentence, a device that **samples the field where no particle
+exists**: it is the only structural capability it has, and it is also the exact boundary of
+its usefulness. It does not make a single-representation solver more accurate; it makes two
+representations meet, conservatively and within measured geometric conditions.
 
 Future work: (i) integrate the placement rule and the transition pipeline into an adaptive
 solver and evaluate them end to end; (ii) examine the dense-stencil form of U4 in a system

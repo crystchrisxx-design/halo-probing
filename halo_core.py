@@ -112,6 +112,53 @@ def probe_measure(pos, hh, jl, ps, delta_k=0.6, R_k=1.2):
     return cnt, ray
 
 
+# ------------------------------------------------------------ S1b detector
+def measure_h_probe(pos, hh, jl, ps, K=6, R_k=1.2):
+    """Legacy detector: composite scale h_probe = 1.15 * mean_k R (4pi/3 / n_k)^(1/3).
+
+    This is the original six-probe estimator. It is retained for reproducibility;
+    the evaluation (paper section 5) shows it is a local number-density statistic
+    and that using it to smooth h degrades accuracy.
+    """
+    n = len(pos)
+    I = np.repeat(np.arange(n), np.diff(ps))
+    J = jl[: ps[-1]]
+    d = pos[I] - pos[J]
+    Ri = R_k * hh
+    est = np.zeros(n)
+    for u in DIRS[:K] if K <= 6 else DIRS:
+        dx = d[:, 0] + 0.6 * hh[I] * u[0]
+        dy = d[:, 1] + 0.6 * hh[I] * u[1]
+        dz = d[:, 2] + 0.6 * hh[I] * u[2]
+        ins = (dx * dx + dy * dy + dz * dz) < Ri[I] ** 2
+        cnt = np.bincount(I[ins], minlength=n).astype(float)
+        est += Ri * np.maximum(4.19 / np.maximum(cnt, 1.0), 1e-12) ** (1.0 / 3.0)
+    return 1.15 * est / len(DIRS)
+
+
+def smooth_h(pos, hh, jl, ps, band_k=0.25, relax=0.5, h_min=None, h_max=None):
+    """Legacy transition-band update: h <- (1-a) h + a h_probe inside the band.
+
+    DEPRECATED for accuracy: on the sphere-entry benchmark this lowers the peak
+    splash by 12% because the fine side of a seam is coarsened. Kept for
+    reproducibility of the negative result (paper section 5).
+    """
+    n = len(pos)
+    I = np.repeat(np.arange(n), np.diff(ps))
+    J = jl[: ps[-1]]
+    hvar = np.zeros(n)
+    np.maximum.at(hvar, I, np.abs(hh[I] - hh[J]))
+    band = hvar > band_k * hh
+    if not band.any():
+        return hh, 0
+    hp = measure_h_probe(pos, hh, jl, ps)
+    out = hh.copy()
+    out[band] = (1 - relax) * hh[band] + relax * hp[band]
+    if h_min is not None and h_max is not None:
+        np.clip(out, h_min, h_max, out=out)
+    return out, int(band.sum())
+
+
 # ---------------------------------------------------------------- S2 gate
 def curvature_radius(sdf, x, h):
     """Minimum curvature radius from an SDF (Hessian restricted to the tangent plane)."""
@@ -239,6 +286,16 @@ def check():
     out.append(("S1 measure", True,
                 f"anisotropy {cnt.mean(0).max()/cnt.mean(0).min():.3f}; "
                 f"spacing {np.nanmedian(ray)*1000:.1f} mm"))
+
+    # S1b legacy detector
+    hp = measure_h_probe(pos, hh, jl, ps)
+    hs, nb = smooth_h(pos, hh, jl, ps)
+    # 该估计量在规则格点上有已知的 +15% 偏置（对应 h/h_target = 1.157）；
+    # 表面粒子计数偏少，故只在内部粒子上检查离散度
+    inner = np.linalg.norm(pos - pos.mean(0), axis=1) < 0.02
+    out.append(("S1b detector", np.std(hp[inner] / hh[inner]) < 0.02,
+                f"h_probe/h {np.median(hp[inner]/hh[inner]):.3f} (interior), "
+                f"spread {np.std(hp[inner]/hh[inner]):.4f}"))
 
     # S2
     plane = lambda x: x[2]
