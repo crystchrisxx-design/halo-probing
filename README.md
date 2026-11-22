@@ -27,6 +27,16 @@ positive effect is **selecting the placement direction of child particles in a s
 operation** by means of directional spacing: density noise is reduced by 41% where a resolvable
 void exists, and the effect is neutral on uniform arrangements.
 
+We then develop the construction into a **transition-band algorithm** for hybrid
+particle/level discretizations: a legality gate (band width, seam curvature, level
+resolution), analytic or dense-stencil compensation of the missing kernel contribution,
+density-driven spawning of new particles, and a conservative particle↔cell transfer.
+Measured end to end, the seam deficit (0.90 ρ0) is repaired to 0.96 ρ0, spawned particles
+reproduce the target density to 0.8%, and the transfer conserves mass and momentum to
+10⁻¹⁷ per operation. Repeated round trips, however, project the fine structure onto the
+level representation: the weighted variance of a mass distribution grows by 11% after one
+round trip, which bounds the algorithm to predominantly one-way conversion.
+
 **Keywords**: smoothed particle hydrodynamics; adaptive particle methods; smoothing length;
 local scale estimation; meshfree methods; halo probing
 
@@ -63,6 +73,9 @@ Halo probing is introduced for this purpose.
    negative ones (§5).
 4. Identification of the only use with a positive effect, together with its applicability
    conditions (§5.4).
+5. A transition-band algorithm that turns the construction into a usable hybrid interface,
+   with quantified legality conditions, compensation accuracy, conservative transfer and
+   long-term consistency limits (§6).
 
 ---
 
@@ -194,7 +207,7 @@ counts and does not increase the complexity of the neighbor search.
 | U1 | Scale self-consistency | Measure the local mismatch `ε_i = ĥ_i/h_i − 1` |
 | U2 | Scale-transition smoothing | Relaxation within the band (§2.4) |
 | U3 | Directional sampling | Treat `{s_{i,k}}` as `K` directional density projections |
-| U4 | Cross-representation sampling | Place probes inside another representation's domain and read the field there |
+| U4 | Cross-representation sampling | Place probes inside another representation's domain and read the field there; developed into a full transition algorithm in §6 |
 
 ---
 
@@ -269,9 +282,135 @@ template, not a fixed six-direction template.**
 
 ---
 
-## 6. Discussion
+## 6. Transition-band algorithm
 
-### 6.1 Relation to existing constructions
+A hybrid discretization exchanges material between particles and a second representation
+(here called the *level*) across a seam. The construction is used at a seam particle to
+measure what its kernel support is missing on the far side, and to decide where new
+particles may be placed. The algorithm has four parts: a legality gate, deficit
+compensation, density-driven spawning, and a conservative transfer. All results below are
+from the planar and spherical seam benchmarks described in the text; particle spacing is
+`s = 10 mm` and `h = 11.5 mm` throughout.
+
+### 6.1 Legality gate
+
+Legality is decided per particle from the signed distance field (SDF) of the seam. Three
+rules are imposed, each derived from a measured failure mode:
+
+| Rule | Criterion | Measured consequence of violation |
+|---|---|---|
+| R1 band | `|sdf| ≤ 2h` | outside the band there is no deficit to compensate |
+| R2 curvature | `R_min ≥ 5h` | at `R/h = 2.5` compensation overshoots by 20–40%; at `1.5` it recovers only 42–57% |
+| R3 level resolution | `Δ_level ≤ 2h` | a coarser level cannot represent the seam |
+
+`R_min` is obtained from the two principal curvatures of the SDF Hessian restricted to the
+tangent plane; no additional geometric input is required. The sampling template follows
+from the curvature: `R_min ≥ 20h` admits an analytic planar treatment; `5h ≤ R_min < 20h`
+requires a dense stencil (512–1000 points).
+
+Gate behaviour on synthetic seams (`h = 11.5 mm`, 4000 sample points):
+
+| Seam | In band | Legal | Rejected | Analytic | Dense |
+|---|---|---|---|---|---|
+| plane | 453 | 453 | 0 | 453 | 0 |
+| sphere, `R = 10h` | 420 | 420 | 0 | 0 | 420 |
+| sphere, `R = 3h` | 37 | 0 | **37** | 0 | 0 |
+| sphere, `R = 2h` | 17 | 0 | **17** | 0 | 0 |
+| wave, `A = h`, `λ = 10h` | 453 | 186 | **267** | 44 | 142 |
+
+On a wavy surface about 41% of band particles are rejected: the algorithm withholds the
+conversion rather than performing an unsupported one.
+
+### 6.2 Compensation of the missing kernel contribution
+
+A particle on the seam loses the part of its kernel support that lies beyond the seam; for
+the planar benchmark the aggregate deficit is **9.9%** (`ρ/ρ0 = 0.901`). Compensating that
+fraction requires a quadrature over the far side:
+
+| Scheme | Points | Seam `ρ/ρ0` | Error |
+|---|---|---|---|
+| particles only | — | 0.901 | −9.9% |
+| six-direction template | 6 | 2.025 | **+102%** |
+| dense volume stencil, `8³` | 512 | 0.998 | −0.2% |
+| dense volume stencil, `16³` | 4096 | 0.999 | −0.1% |
+| dense volume stencil, `24³` | 13 824 | 1.028 | +2.8% |
+
+The six-direction template does not merely lack precision: on a plane only one of its six
+probes lies beyond the seam, so it overestimates the missing fraction by a factor of ~11.
+Directional stencils (`K` directions × `M` shells) do not remedy this — adding angular
+resolution from 6 to 104 points moves the error only from +56% to +31%, because the
+limiting factor is the *radial* integration. For a planar seam the integral is available in
+closed form (a one-dimensional integral, O(1) cost), which removes the sampling error
+altogether.
+
+Curvature limits the stencil approach. With a spherical level region, the recovered
+fraction of the true deficit is:
+
+| `R0/h` | Recovered fraction | `ρ/ρ0` error |
+|---|---|---|
+| 5.0 | 0.82–0.95 | −0.4 … −1.3% |
+| 2.5 | 1.2–1.4 | +0.9 … +1.7% |
+| 1.5 | 0.42–0.57 | −1.9 … −2.6% |
+
+Increasing the number of stencil points from 64 to 1000 does not change these numbers: the
+residual is a discrepancy between the discrete particle sum and the continuous level
+representation at unresolved curvature, not a sampling error. This is the same resolution
+floor that prevents sub-`5h` structures (droplets) from being represented at all.
+
+### 6.3 Density-driven spawning
+
+When a level region is refined back into particles, the probe positions cannot define the
+particle count. For a `200 × 200 × 23 mm` region at `h = 11.5 mm` the target density
+requires 920 particles, whereas the probe set of the adjacent seam supplies 361 — a factor
+of 2.5. The probes also lie on a fixed-radius shell (`δ = 0.6h`), which cannot fill a
+region of thickness `2h` and would imprint a shell structure.
+
+The count must therefore follow the density (`V/s³`, with `s = h/1.15`), the positions a
+jittered lattice, and the probe data a small orientation correction (≤ 0.15 `s`) towards the
+emptiest direction. Masses are `ρ(x) s³`, deducted from the level. Results:
+
+| Quantity | Value |
+|---|---|
+| spawned particles in a `200 × 200 × 100 mm` region | 4000 (required: 4000) |
+| interior density of spawned particles | **1.008 ± 0.035** |
+| seam top layer, particles only → after spawning | **0.774 → 0.962** |
+| layers away from the seam | 0.9256 → 0.9258 (unchanged) |
+
+### 6.4 Conservative transfer
+
+Restriction (particle → cell) uses a linear B-spline that satisfies a partition of unity;
+prolongation distributes each cell's mass among the particles in proportion to the same
+weights. Over one round trip the mass and momentum residuals are 1.4 × 10⁻¹⁷.
+
+### 6.5 Long-term consistency
+
+Repeated round trips are conservative but not idempotent. For a Gaussian mass distribution
+the weighted variance grows by 11% after a single round trip and by a factor 3.8–5.7 after
+100 round trips (two prolongation variants), while mass is conserved to 1.4 × 10⁻¹⁴. The
+exchange operator projects the distribution onto what the level can represent; the
+sub-cell structure is not recovered. The algorithm is therefore intended for predominantly
+**one-way conversion**; repeated back-and-forth transfer across the same seam is not
+advisable.
+
+### 6.6 Pipeline
+
+| Stage | Operation | Measured outcome |
+|---|---|---|
+| S1 measure | six-direction counts and directional spacing | anisotropy 1.005; spacing 10.0 mm |
+| S2 gate | R1–R3 legality, template selection | plane: 16 analytic / 184 outside band |
+| S3 compensate | analytic (plane) or dense stencil (curved) | planar fractions 0.363 / 0.188 / 0.033; curved `8³` point estimate 0.144 |
+| S4 spawn | density-driven lattice + probe micro-orientation | 4000 = required 4000 |
+| S5 transfer | restriction / prolongation | mass drift 2.2 × 10⁻¹⁶ |
+| S6 audit | conservation, density, legality statistics | seam 0.774 → 0.962; spawned 1.008 ± 0.035 |
+
+Taken together, the algorithm converts a local measurement construction into a usable hybrid
+interface with explicit, measured validity conditions.
+
+---
+
+## 7. Discussion
+
+### 7.1 Relation to existing constructions
 
 | Construction | Relation |
 |---|---|
@@ -281,7 +420,7 @@ template, not a fixed six-direction template.**
 | Kernel density estimation | `n_{i,k}` is an unweighted, unnormalized spherical-window counting estimate |
 | Anisotropic kernels (ellipsoidal support) | Estimation of `H` is shown in §5.3 to be equivalent to neighborhood basis vectors, hence not independent information |
 
-### 6.2 Where the information sits
+### 7.2 Where the information sits
 
 Combining §3 and §5, the observable is a coarse sampling of `(ρ, ∇ρ, neighborhood set)`: its
 zeroth-order component corresponds to number density and its directional component to the
@@ -291,7 +430,7 @@ however, exceeds what a sparse template provides (§5.5).
 
 ---
 
-## 7. Limitations and applicability
+## 8. Limitations and applicability
 
 **Conditions under which the construction is meaningful**
 
@@ -304,26 +443,39 @@ however, exceeds what a sparse template provides (§5.5).
 
 - The anisotropy of the arrangement is itself the target quantity (§3.3);
 - The transition band is narrower than the kernel support, so statistical noise dominates;
-- The application requires an integral over a region (§5.5).
+- The application requires an integral over a region (§5.5), unless a dense stencil or an
+  analytic form is supplied;
+- The seam curvature radius falls below `5h` (§6.2), or the level does not resolve the seam
+  (`Δ_level > 2h`, §6.1);
+- Material is transferred back and forth across the same seam repeatedly: the exchange is
+  conservative but not idempotent and diffuses the fine structure (§6.5).
 
 **Uses evaluated without gain**: smoothing of `h` (U2), isolated-structure detection,
 anisotropic smoothing-length estimation, and count-based placement (U3).
 
 ---
 
-## 8. Conclusion
+## 9. Conclusion
 
 Halo probing provides a local length-scale observable decoupled from `h`, whose statistical
 order is zeroth (number density) and whose noise floor is
 `(1/3)(nV_R)^(−1/2)/√K`. A systematic evaluation on a common benchmark shows that it should
 not be used for scale smoothing, structure detection or anisotropy estimation. Its feasible and
 beneficial use is **guiding the placement direction of child particles in a split operation**
-by means of directional spacing, limited to resolvable voids. Coupling across representations
-requires a dense sampling template.
+by means of directional spacing, limited to resolvable voids.
 
-Future work: (i) integrate the placement rule into an adaptive solver's split operator and
-evaluate it end to end; (ii) examine the dense-template form of U4 in a system that actually
-possesses a second representation.
+Beyond that, the construction supports a **transition-band algorithm** for hybrid
+particle/level discretizations (§6): a legality gate with measured thresholds (band `2h`,
+curvature `5h`, level resolution `2h`), compensation of the seam deficit by an analytic
+planar integral or a dense stencil (512–1000 points; recovery 0.82–0.95 at `R/h = 5`),
+density-driven spawning (interior density 1.008 ± 0.035; seam layer 0.774 → 0.962) and a
+conservative transfer (`1.4 × 10⁻¹⁷`). The remaining bound is long-term: repeated round
+trips diffuse the fine structure, so conversion should be predominantly one way.
+
+Future work: (i) integrate the placement rule and the transition pipeline into an adaptive
+solver and evaluate them end to end; (ii) examine the dense-stencil form of U4 in a system
+whose second representation is dynamically resolved; (iii) replace the exchange operators
+with a formulation that preserves sub-cell structure across repeated conversions.
 
 ---
 
