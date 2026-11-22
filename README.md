@@ -4,7 +4,7 @@
 
 **光晕探测：自适应粒子离散中的局部尺度采样算子**
 
-Technical preprint · 2026-11-21 · Chris Liu
+Technical preprint · 2026-11-22 · Chris Liu
 
 ---
 
@@ -31,9 +31,10 @@ We then develop the construction into a **transition-band algorithm** for hybrid
 particle/level discretizations: a legality gate (band width, seam curvature, level
 resolution), analytic or dense-stencil compensation of the missing kernel contribution,
 density-driven spawning of new particles, and a conservative particle↔cell transfer.
-Measured end to end, the seam deficit (0.90 ρ0) is repaired to 0.96 ρ0, spawned particles
-reproduce the target density to 0.8%, and the transfer conserves mass and momentum to
-10⁻¹⁷ per operation. The seam result is reproduced on the flow field of an independent
+Measured on synthetic seam benchmarks, the seam layer density rises from 0.77 ρ0 to
+0.96 ρ0 once particles are spawned from the level, spawned particles reproduce the target
+density to 0.8%, and the transfer conserves mass and momentum to 10⁻¹⁷ per operation.
+The seam result is reproduced on the flow field of an independent
 mature solver (PySPH, three-dimensional dam break): converting the bottom 45% of the mass to
 a level representation reduces the degrees of freedom by 39.8% while lowering the mean seam
 density error from 10.8% to 4.4%. The same solver reproduces the Martin & Moyce (1952)
@@ -113,7 +114,14 @@ The map
 T_i : X ↦ ( n_{i,1}, …, n_{i,K} )
 ```
 
-is called the **probe operator** of particle `i`.
+is called the **probe operator** of particle `i` (Figure 1).
+
+![Figure 1](halo-probes.png)
+
+**Figure 1.** Probe geometry for one particle in three dimensions: the particle `i` (filled
+dot), the six probe points `p_{i,k}` at offset `δ = 0.6h` (open circles), and the counting
+sphere of radius `R = 1.2h` attached to one probe, together with the neighbours it counts
+(grey dots). The construction carries no mass, momentum or energy.
 
 ### 2.3 Directional spacing and composite scale
 
@@ -187,7 +195,8 @@ of directional nearest-neighbor distances is 1.06.
 
 ### 3.4 Sampling noise
 
-The counting process is approximately Poisson, `Var[n] ≈ n V_R`, and since `s ∝ n^(−1/3)`,
+The counting process is approximately Poisson with mean `n ≡ E[n] = ρ V_R`, hence
+`Var[n] ≈ n`, and since `s ∝ n^(−1/3)`,
 
 ```
 σ_s / s ≈ (1/3) · (n V_R)^(−1/2) .
@@ -272,6 +281,12 @@ x_{child±} = x_i ± 0.25 h_i u* .
 | Regular lattice with a z-normal void | 1.0024 ± 0.0007 | 0.9856 ± 0.0291 | 0.9972 ± 0.0170 | **0.9972 ± 0.0170** |
 | Merged, non-lattice arrangement | 1.0096 ± 0.0292 | 1.0218 ± 0.0497 | 1.0314 ± 0.0585 | 1.0241 ± 0.0511 |
 
+On the regular lattice (case 1) the count-based and the directional variant coincide
+(0.9972 ± 0.0170): the empty direction is both the sparsest count and the farthest neighbour,
+so no distinction can be made there. On the merged, non-lattice arrangement (case 2) the
+count-based variant is 18% noisier than the fixed axis, while the directional variant is
+within 3% of it. The advantage is thus specific to *directional distance* on a resolved void.
+
 **Applicability.** The rule is enabled only where a **resolvable void** exists
 (`s_{i,k} = ∞` or well above the median spacing in some direction); otherwise the fixed axis is
 retained. The improvement concerns defect repair rather than global accuracy.
@@ -283,7 +298,11 @@ observable becomes an **integral over the kernel support**. A small number of pr
 then insufficient as a quadrature: for a planar interface the missing fraction is 0.1878, the
 six-direction template yields 2.099 (error 1018%, because only one probe lies on the far side),
 and a dense quadrature (24³) yields 0.1854 (error 1.3%). **This use requires a dense sampling
-template, not a fixed six-direction template.**
+template, not a fixed six-direction template.** The percentages in this paragraph are
+relative to the *missing fraction*; §6.2 reports the same template relative to the *total
+density*, which is why the same six-probe template appears as 1018% in this paragraph and as +102%
+in §6.2: the deficit is about 10% of `ρ0`, so an eleven-fold overestimate of the deficit
+becomes a doubling of the total.
 
 ---
 
@@ -295,7 +314,18 @@ measure what its kernel support is missing on the far side, and to decide where 
 particles may be placed. The algorithm has four parts: a legality gate, deficit
 compensation, density-driven spawning, and a conservative transfer. All results below are
 from the planar and spherical seam benchmarks described in the text; particle spacing is
-`s = 10 mm` and `h = 11.5 mm` throughout.
+`s = 10 mm` and `h = 11.5 mm` throughout. Figure 2 summarises the geometry and the defining
+expressions.
+
+![Figure 2](halo-transition.png)
+
+**Figure 2.** Transition-band algorithm. Left: a two-dimensional section through the seam
+`φ(x) = 0`; the level region `Ω_L` occupies the upper half, the kernel support of radius `2h`
+is dashed, the part of the support beyond the seam (`Ω_L ∩ supp W`) is shaded, the four
+in-section probes are shown (the three-dimensional set is `K = 6`: `±x, ±y, ±z`), and the
+dense stencil `K³` samples the level side. Right: the six defining expressions — compensation
+of the missing kernel contribution, probe set, probe count, local scale, legality criteria,
+and conservative transfer.
 
 ### 6.1 Legality gate
 
@@ -367,7 +397,8 @@ floor that prevents sub-`5h` structures (droplets) from being represented at all
 When a level region is refined back into particles, the probe positions cannot define the
 particle count. For a `200 × 200 × 23 mm` region at `h = 11.5 mm` the target density
 requires 920 particles, whereas the probe set of the adjacent seam supplies 361 — a factor
-of 2.5. The probes also lie on a fixed-radius shell (`δ = 0.6h`), which cannot fill a
+of 2.5. (The thinning argument uses this thin region; the spawning test below uses a thicker
+`200 × 200 × 100 mm` region so that an interior exists.) The probes also lie on a fixed-radius shell (`δ = 0.6h`), which cannot fill a
 region of thickness `2h` and would imprint a shell structure.
 
 The count must therefore follow the density (`V/s³`, with `s = h/1.15`), the positions a
@@ -445,7 +476,14 @@ criterion of §6.1.
 
 The accuracy of the mature solver itself was quantified against two published dam-break
 experiments whose digitised data are distributed with the solver: Martin & Moyce (1952) and
-Koshizuka & Oka (1996). The front position `Z/L` is plotted against `T = t√(2g/L)`.
+Koshizuka & Oka (1996). The front position `Z/L` is plotted against `T = t√(2g/L)` in Figure 3.
+
+![Figure 3](dambreak_vs_exp.png)
+
+**Figure 3.** Front position of the mature solver (PySPH, solid line) against the
+Martin & Moyce (1952) and Koshizuka & Oka (1996) dam-break experiments, in the standard
+dimensionless variables. The simulated front runs ahead at large `T` (RMS deviation
+0.22–0.31 column widths).
 
 | `T` | PySPH `Z/L` | Koshizuka & Oka | Martin & Moyce (1) | Martin & Moyce (2) |
 |---|---|---|---|---|
@@ -494,10 +532,10 @@ elsewhere.
 
 | Construction | Relation |
 |---|---|
-| Ghost / halo cells on a grid | Same idea of extra sampling near a boundary; region-level buffer versus per-particle probes |
+| Ghost / halo cells on a grid [8] | Same idea of extra sampling near a boundary; region-level buffer versus per-particle probes |
 | Meshfree stencils | Same fixed-direction template; stencils construct differential operators, whereas probes observe a length scale |
-| Variable-`h` SPH (`h ∝ (m/ρ)^(1/d)`) | Same target; neighbor list versus independent probes |
-| Kernel density estimation | `n_{i,k}` is an unweighted, unnormalized spherical-window counting estimate |
+| Variable-`h` SPH (`h ∝ (m/ρ)^(1/d)`) [5, 6] | Same target; neighbor list versus independent probes |
+| Kernel density estimation [7] | `n_{i,k}` is an unweighted, unnormalized spherical-window counting estimate |
 | Anisotropic kernels (ellipsoidal support) | Estimation of `H` is shown in §5.3 to be equivalent to neighborhood basis vectors, hence not independent information |
 
 ### 7.2 Where the information sits
@@ -576,6 +614,15 @@ with a formulation that preserves sub-cell structure across repeated conversions
    the projection method and a new approach. *Journal of Computational Physics*, 2009.
 4. Akinci N., Akinci G., Teschner M. Versatile surface tension and adhesion for SPH fluids.
    *ACM Transactions on Graphics*, 2013.
+5. Benz W. Smooth particle hydrodynamics: a review. In *Numerical Modelling of Nonlinear
+   Stellar Pulsations*, NATO ASI Series C 302, 1990.
+6. Price D. J. Smoothed particle hydrodynamics and magnetohydrodynamics. *Journal of
+   Computational Physics*, 231(3):759–794, 2012.
+7. Silverman B. W. *Density Estimation for Statistics and Data Analysis*. Chapman & Hall,
+   1986.
+8. Fedkiw R., Aslam T., Merriman B., Osher S. A non-oscillatory Eulerian approach to
+   interfaces in multimaterial flows (the ghost fluid method). *Journal of Computational
+   Physics*, 152(2):457–492, 1999.
 
 > These references serve only to locate the kernel, variable-smoothing-length and
 > color-field constructions referred to in the text; no new claim is attributed to them.
