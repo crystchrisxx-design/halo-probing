@@ -2,9 +2,8 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24420332.svg)](https://doi.org/10.5281/zenodo.24420332)
 
-**光晕探测：自适应粒子离散中的局部尺度采样算子**
 
-Technical preprint · 2026-11-22 · Chris Liu
+Preprint · version 6 · 2026-11-25 · Chris Liu
 
 ---
 
@@ -92,6 +91,22 @@ Halo probing is introduced for this purpose.
 Let `X = {x_i} ⊂ ℝ³` be a particle set, where particle `i` carries mass `m_i`, velocity `v_i`
 and smoothing length `h_i`. The construction introduces no additional degrees of freedom: probe
 points carry no mass, momentum or energy and enter only through counting.
+
+
+**Table 1.** Notation used throughout the paper.
+
+| Symbol | Meaning |
+|---|---|
+| `x_i, v_i, m_i, h_i` | position, velocity, mass and smoothing length of particle `i` |
+| `W`, `W_ij` | cubic-spline kernel, `W(|x_i − x_j|; h)` |
+| `δ, R, K` | probe offset, counting radius, number of probe directions |
+| `p_{i,k}, n_{i,k}, s_{i,k}` | probe point, probe count, directional spacing |
+| `ĥ` | composite scale estimator |
+| `φ(x)` | signed distance to the seam (seam at `φ = 0`) |
+| `κ` | principal curvature of the seam; `R_min = 1/κ_max` |
+| `Δ_L` | cell size of the level representation |
+| `ρ_L` | density of the level representation |
+| `B` | linear B-spline (partition of unity) used in the transfer |
 
 ### 2.2 Probe set and probe measure
 
@@ -207,7 +222,6 @@ The counting process is approximately Poisson with mean `n ≡ E[n] = ρ V_R`, h
 ```
 σ_s / s ≈ (1/3) · (n V_R)^(−1/2) .
 ```
-
 Averaging over `K` directions reduces the noise by `1/√K`. With `n V_R ≈ 10` this gives about
 ±10% per direction and ±4% for `K = 6`. **This is the smoothing floor of the observable**: no
 update based on it can be smoother than this.
@@ -221,6 +235,8 @@ counts and does not increase the complexity of the neighbor search.
 ---
 
 ## 4. Uses
+
+**Table 2.** Uses examined in this work.
 
 | No. | Use | Form |
 |---|---|---|
@@ -247,6 +263,8 @@ All comparisons use a single-variable switch: apart from the construction being 
 time-step policy, neighbor search and boundary treatment are held fixed.
 
 ### 5.2 Results
+
+**Table 3.** Evaluation of the uses on the sphere-entry benchmark.
 
 | Use | Criterion | Outcome | Verdict |
 |---|---|---|---|
@@ -282,6 +300,8 @@ For a two-child split, the conventional implementation places the children at
 u* = argmax_k s_{i,k}          (directions without neighbors are set to +∞)
 x_{child±} = x_i ± 0.25 h_i u* .
 ```
+
+**Table 4.** Split-direction selection: density noise before and after splitting.
 
 | Case | Before split | Fixed `±x` | Count-based | Directional distance |
 |---|---|---|---|---|
@@ -341,6 +361,8 @@ and conservative transfer.
 Legality is decided per particle from the signed distance field (SDF) of the seam. Three
 rules are imposed, each derived from a measured failure mode:
 
+**Table 5.** Legality rules of the transition gate.
+
 | Rule | Criterion | Measured consequence of violation |
 |---|---|---|
 | R1 band | `|sdf| ≤ 2h` | outside the band there is no deficit to compensate |
@@ -353,6 +375,8 @@ from the curvature: `R_min ≥ 20h` admits an analytic planar treatment; `5h ≤
 requires a dense stencil (512–1000 points).
 
 Gate behaviour on synthetic seams (`h = 11.5 mm`, 4000 sample points):
+
+**Table 6.** Gate behaviour on synthetic seams.
 
 | Seam | In band | Legal | Rejected | Analytic | Dense |
 |---|---|---|---|---|---|
@@ -370,6 +394,8 @@ conversion rather than performing an unsupported one.
 A particle on the seam loses the part of its kernel support that lies beyond the seam; for
 the planar benchmark the aggregate deficit is **9.9%** (`ρ/ρ0 = 0.901`). Compensating that
 fraction requires a quadrature over the far side:
+
+**Table 7.** Compensation of the missing kernel contribution.
 
 | Scheme | Points | Seam `ρ/ρ0` | Error |
 |---|---|---|---|
@@ -389,6 +415,8 @@ altogether.
 
 Curvature limits the stencil approach. With a spherical level region, the recovered
 fraction of the true deficit is:
+
+**Table 8.** Curvature sensitivity of the compensation.
 
 | `R0/h` | Recovered fraction | `ρ/ρ0` error |
 |---|---|---|
@@ -413,6 +441,8 @@ region of thickness `2h` and would imprint a shell structure.
 The count must therefore follow the density (`V/s³`, with `s = h/1.15`), the positions a
 jittered lattice, and the probe data a small orientation correction (≤ 0.15 `s`) towards the
 emptiest direction. Masses are `ρ(x) s³`, deducted from the level. Results:
+
+**Table 9.** Density-driven spawning.
 
 | Quantity | Value |
 |---|---|
@@ -440,6 +470,8 @@ advisable.
 
 ### 6.6 Pipeline
 
+**Table 10.** The six stages of the transition pipeline.
+
 | Stage | Operation | Measured outcome |
 |---|---|---|
 | S1 measure | six-direction counts and directional spacing | anisotropy 1.005; spacing 10.0 mm |
@@ -461,6 +493,8 @@ particles, particle spacing 0.04 m, `h = 0.052 m`, snapshot at `t = 0.45` (the f
 simulation contains 24 672 particles including boundaries and runs in 65 s). The lowest 45%
 of the mass by vertical position was converted to level cells, and the seam was compensated
 with the analytic plane solution.
+
+**Table 11.** Transition applied to the flow field of an independent mature solver (PySPH, 3-D dam break).
 
 | Quantity | Result |
 |---|---|
@@ -495,11 +529,15 @@ Martin & Moyce (1952) and Koshizuka & Oka (1996) dam-break experiments, in the s
 dimensionless variables. The simulated front runs ahead at large `T` (RMS deviation
 0.22–0.31 column widths).
 
+**Table 12.** Front position of the mature solver against two dam-break experiments.
+
 | `T` | PySPH `Z/L` | Koshizuka & Oka | Martin & Moyce (1) | Martin & Moyce (2) |
 |---|---|---|---|---|
 | 1.0 | 1.51 | 1.40 | 1.33 | 1.33 |
 | 2.0 | 2.61 | 2.30 | 2.35 | 2.30 |
 | 3.0 | 3.96 | 3.47 | 3.79 | 3.64 |
+
+**Table 13.** Deviation of the mature solver from the two experiments.
 
 | Comparison | RMS (`Z/L`) | maximum deviation |
 |---|---|---|
@@ -515,6 +553,8 @@ dynamic hybrid; the present work therefore establishes numerical admissibility, 
 impact.
 
 ### 6.9 Where the construction is useful
+
+**Table 14.** Where the construction is useful, with the measured evidence and the boundary of validity.
 
 | Property | Evidence | Boundary |
 |---|---|---|
@@ -539,6 +579,8 @@ elsewhere.
 ## 7. Discussion
 
 ### 7.1 Relation to existing constructions
+
+**Table 15.** Relation to existing constructions.
 
 | Construction | Relation |
 |---|---|
@@ -615,6 +657,36 @@ Future work: (i) integrate the placement rule and the transition pipeline into a
 solver and evaluate them end to end; (ii) examine the dense-stencil form of U4 in a system
 whose second representation is dynamically resolved; (iii) replace the exchange operators
 with a formulation that preserves sub-cell structure across repeated conversions.
+
+---
+
+## Appendix A. Reproducibility
+
+The reference implementation accompanies this preprint and is released under the MIT
+licence. It contains three files:
+
+| File | Content |
+|---|---|
+| `halo_core.py` | probe operator, legality gate, compensation, spawning, conservative transfer |
+| `halo_algo_min.py` | the transition-band algorithm as a single-file, one-dimensional demonstration |
+| `check_all.py` | a self-contained verification suite (thirteen checks) |
+
+The verification suite is executed with
+
+```
+python3 check_all.py
+```
+
+and reports the status of the thirteen checks (measurement, calibration, dynamic probe
+count, legality gate, compensation, spawning, transfer, uniform state, mass conservation,
+and transmission through the seam). The exit status is zero when all checks pass.
+
+**Scope.** The implementation is one-dimensional. The operators are dimension-independent
+in form, but only the one-dimensional version has been verified; no claim is made about
+three-dimensional accuracy. The host solver included for the demonstration is not a
+production flow solver, and the far-field boundaries are treated by reflection, which is
+outside the scope of the transition operator.
+
 
 ---
 
