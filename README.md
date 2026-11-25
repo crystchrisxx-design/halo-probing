@@ -15,7 +15,7 @@ local inter-particle spacing. We introduce and analyze **halo probing**: a set o
 virtual probe points is placed around each particle along fixed directions, the number of
 particles within a sphere centered on each probe is counted, and the count is inverted into a
 local length scale. We give a formal definition, show that the resulting observable is a
-**zeroth-order (number-density) statistic**, derive its sampling-noise floor, and evaluate seven
+**zeroth-order (number-density) statistic**, derive its sampling-noise floor, and evaluate eight
 uses on a single sphere-entry benchmark.
 
 The observable is equivalent to a local number density and is therefore insensitive to
@@ -140,6 +140,12 @@ s_{i,k} = R · ( 4.19 / n_{i,k} )^(1/3) ,        4.19 = 4π/3
 
 The factor `1.15` is the spacing-to-smoothing-length convention of the cubic-spline kernel.
 
+The estimator is **calibrated, not exact**: on a regular lattice it returns `ĥ/h = 1.033`
+(deterministic, spread < 10⁻⁴ for 3375 particles; 1.039 for a 4096-particle region, so the
+bias is weakly region-dependent), a bias of about +3–4% that the `1.15` factor absorbs. The bias depends on `(δ, R)` and on the kernel, so it must be re-measured if
+those parameters change. It is also geometry-dependent: particles at a free surface read
+`ĥ/h ≈ 1.15`, because they miss neighbours rather than being sparse.
+
 ### 2.4 Transition band and relaxation
 
 A transition band is delimited by the largest jump of `h` within the neighborhood, and `h` is
@@ -244,6 +250,7 @@ time-step policy, neighbor search and boundary treatment are held fixed.
 
 | Use | Criterion | Outcome | Verdict |
 |---|---|---|---|
+| U1 scale self-consistency | Bias and response to arrangement drift | Regular lattice: `ĥ/h = 1.033` ± 0.000; a 2:1 coarsened patch reads **2.22** (2.15×); free-surface particles read ≈ 1.15 | Measurement works, but drift and an under-sized `h` are indistinguishable |
 | U2 smoothing, both sides | Lower noise without loss of accuracy | Band `|Δh|/h` falls from 0.260 to 0.231; peak splash height falls from 0.3406 m to 0.2989 m (**−12%**) | No |
 | U2 smoothing, coarse side only | As above | Band jump rises from 0.307 to 0.334 | No |
 | U3 isolated-structure detection | Sensitivity and specificity | 5/5 for single-particle fragments; 0/74 for 6- and 69-particle fragments; 15 false positives in the bulk | No |
@@ -309,7 +316,9 @@ becomes a doubling of the total.
 ## 6. Transition-band algorithm
 
 A hybrid discretization exchanges material between particles and a second representation
-(here called the *level*) across a seam. The construction is used at a seam particle to
+(here called the *level*) across a seam. The level is treated as a source of two quantities:
+a density field `ρ_L(x)`, obtained from the level's own state (in the tests, by averaging the
+adjacent cells), and the geometric seam `φ(x) = 0` that separates the two representations. The construction is used at a seam particle to
 measure what its kernel support is missing on the far side, and to decide where new
 particles may be placed. The algorithm has four parts: a legality gate, deficit
 compensation, density-driven spawning, and a conservative transfer. All results below are
@@ -416,7 +425,8 @@ emptiest direction. Masses are `ρ(x) s³`, deducted from the level. Results:
 
 Restriction (particle → cell) uses a linear B-spline that satisfies a partition of unity;
 prolongation distributes each cell's mass among the particles in proportion to the same
-weights. Over one round trip the mass and momentum residuals are 1.4 × 10⁻¹⁷.
+weights. In a one-dimensional test, one round trip leaves mass and momentum residuals of
+1.4 × 10⁻¹⁷.
 
 ### 6.5 Long-term consistency
 
@@ -568,7 +578,11 @@ however, exceeds what a sparse template provides (§5.5).
 - Material is transferred back and forth across the same seam repeatedly: the exchange is
   conservative but not idempotent and diffuses the fine structure (§6.5).
 - The discretisation has only one representation: the construction then has no runtime role,
-  and its cost is better spent on resolution (§6.9).
+  and its cost is better spent on resolution (§6.9);
+- The transition has been verified on frozen fields only. A dynamic hybrid (level evolution,
+  momentum and pressure coupling across the seam, automatic particle/level exchange) has not
+  been implemented, and the present results therefore establish admissibility rather than a
+  working hybrid solver.
 
 **Uses evaluated without gain**: smoothing of `h` (U2), isolated-structure detection,
 anisotropic smoothing-length estimation, and count-based placement (U3).

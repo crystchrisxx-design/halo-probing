@@ -183,7 +183,11 @@ def curvature_radius(sdf, x, h):
 
 
 def gate(x, h, sdf, level_cell=None):
-    """S2: (mode, ok, reason); mode in {"none","analytic","dense"}."""
+    """S2: (mode, ok, reason); mode in {"none","analytic","dense"}.
+
+    The thresholds (2h, 5h, 20h, 2h) are empirically calibrated on the seam
+    benchmarks of the accompanying note; they are not derived analytically.
+    """
     d = abs(float(sdf(x)))
     if d > BAND_K * h:
         return "none", True, f"outside band ({d/h:.2f}h)"
@@ -217,9 +221,40 @@ def compensate_dense(pos_i, h, inside_fn, N=8):
     return float(np.sum((g[1] - g[0]) ** 3 * W(np.linalg.norm(P[ok] - pos_i, axis=1), h)))
 
 
+def level_density(cells, rho_cell, x, h, occ=None):
+    """Density of the level at point x, interpolated from cell densities.
+
+    Used for the compensation term rho_L * integral W dV. Cells farther than 2h
+    from x are ignored; if no cell is in range the median density is returned.
+    """
+    cells = np.asarray(cells, float)
+    rho_cell = np.asarray(rho_cell, float)
+    if occ is None:
+        occ = rho_cell > 0
+    cells, rho_cell = cells[occ], rho_cell[occ]
+    r = np.linalg.norm(cells - x, axis=1)
+    keep = r < 2 * h
+    if not keep.any():
+        return float(np.median(rho_cell)) if len(rho_cell) else 0.0
+    w = W(r[keep], h)
+    return float((rho_cell[keep] * w).sum() / max(w.sum(), 1e-30))
+
+
+def deduct_from_level(cell_mass, Q, mass, cell_of):
+    """Remove spawned mass from the level (conservation of the combined system)."""
+    out = cell_mass.copy()
+    np.subtract.at(out, cell_of, mass)
+    return out
+
+
 # ---------------------------------------------------------------- S4 spawn
 def spawn_from_level(lo, hi, h, rho_fn, jitter=0.12, seed=0):
-    """Density-driven spawning: count from V/s^3, jittered lattice, mass rho*s^3."""
+    """Density-driven spawning: count from V/s^3, jittered lattice, mass rho*s^3.
+
+    The returned mass is *taken from* the level; callers must remove it from the
+    level's own state (see deduct_from_level) to keep the combined system
+    conservative.
+    """
     s = h / 1.15
     lo, hi = np.asarray(lo, float), np.asarray(hi, float)
     n = np.maximum(np.ceil((hi - lo) / s).astype(int), 1)
@@ -286,6 +321,18 @@ def check():
     out.append(("S1 measure", True,
                 f"anisotropy {cnt.mean(0).max()/cnt.mean(0).min():.3f}; "
                 f"spacing {np.nanmedian(ray)*1000:.1f} mm"))
+
+    # S1b' U1 calibration on a regular lattice
+    g2 = np.arange(-8, 8) * 0.01
+    X2, Y2, Z2 = np.meshgrid(g2, g2, g2, indexing="ij")
+    p2 = np.stack([X2.ravel(), Y2.ravel(), Z2.ravel()], 1)
+    h2 = np.full(len(p2), h)
+    jl2, ps2 = csr(p2, h2)
+    c2, _ = probe_measure(p2, h2, jl2, ps2)
+    s2 = 1.2 * h2[:, None] * (4.19 / np.maximum(c2, 1.0)) ** (1 / 3)
+    ratio = float(np.median(1.15 * s2.mean(1) / h2))
+    out.append(("S1b' U1 bias", 1.02 < ratio < 1.06,
+                f"lattice h_hat/h = {ratio:.4f} (calibration, region-dependent)"))
 
     # S1b legacy detector
     hp = measure_h_probe(pos, hh, jl, ps)
