@@ -159,6 +159,23 @@ def smooth_h(pos, hh, jl, ps, band_k=0.25, relax=0.5, h_min=None, h_max=None):
     return out, int(band.sum())
 
 
+def template_for(x, h, sdf, level_cell=None, n_dense=8):
+    """Dynamic probe count (the design the construction was proposed with).
+
+    Returns (mode, n_points) where
+      mode="detector"   -> K = 6   (outside the transition band; h self-check only)
+      mode="transition" -> N = n_dense^3 (inside the band; density/force compensation)
+      mode="off"        -> 0       (illegal transition: keep the particle)
+    The switch is decided by the same gate that governs legality.
+    """
+    mode, ok, why = gate(x, h, sdf, level_cell)
+    if not ok:
+        return "off", 0, why
+    if mode == "none":
+        return "detector", 6, why        # six probes, measurement only
+    return "transition", int(n_dense) ** 3, why   # dense stencil for compensation
+
+
 # ---------------------------------------------------------------- S2 gate
 def curvature_radius(sdf, x, h):
     """Minimum curvature radius from an SDF (Hessian restricted to the tangent plane)."""
@@ -197,6 +214,32 @@ def gate(x, h, sdf, level_cell=None):
     if level_cell is not None and level_cell > LEVEL_CELL_K * h:
         return "none", False, f"level too coarse (Δ/h={level_cell/h:.1f})"
     return ("analytic" if R >= PLANE_K * h else "dense"), True, f"R/h={R/h:.1f}"
+
+
+def compensate_force(pos_i, h, inside_fn, normal, p_over_rho2, N=8):
+    """Missing pressure-gradient force across a seam (dense stencil).
+
+    a_miss = -int_{Omega_L} 2 (p/rho^2) grad_x W dV, approximated on an N^3
+    stencil restricted to the far side (inside_fn). `normal` is the outward
+    direction of the seam (from the far side towards the particle).
+    """
+    g = np.linspace(-2 * h, 2 * h, N)
+    X, Y, Z = np.meshgrid(g, g, g, indexing="ij")
+    P = pos_i + np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1)
+    ok = inside_fn(P) & (np.linalg.norm(P - pos_i, axis=1) < 2 * h)
+    if not ok.any():
+        return np.zeros(3)
+    d = pos_i - P[ok]
+    r = np.linalg.norm(d, axis=1)
+    q = r / h
+    dW = np.zeros_like(q)
+    m1 = q < 1.0
+    dW[m1] = (1.0 / (np.pi * h ** 4)) * (-3.0 * q[m1] + 2.25 * q[m1] ** 2)
+    m2 = (q >= 1.0) & (q < 2.0)
+    dW[m2] = (1.0 / (np.pi * h ** 4)) * (-0.75 * (2.0 - q[m2]) ** 2)
+    gr = (d / np.maximum(r, 1e-12)[:, None]) * dW[:, None]
+    vol = (g[1] - g[0]) ** 3
+    return -float(np.sum(2.0 * p_over_rho2 * vol * gr, axis=0))
 
 
 # ---------------------------------------------------------------- S3 compensate
@@ -343,6 +386,19 @@ def check():
     out.append(("S1b detector", np.std(hp[inner] / hh[inner]) < 0.02,
                 f"h_probe/h {np.median(hp[inner]/hh[inner]):.3f} (interior), "
                 f"spread {np.std(hp[inner]/hh[inner]):.4f}"))
+
+    # S1c dynamic probe count
+    pl = lambda x: x[2]
+    sph3 = lambda x: np.linalg.norm(x - [0, 0, -3 * h]) - 3 * h
+    m_out = template_for(np.array([0.0, 0, 0.3]), h, pl)
+    m_in = template_for(np.array([0.0, 0, 0.0]), h, pl)
+    m_bad = template_for(np.array([0.0, 0, 0.0]), h, sph3)
+    ok_modes = (m_out[0] == "detector" and m_out[1] == 6 and
+                m_in[0] == "transition" and m_in[1] >= 64 and
+                m_bad[0] == "off")
+    out.append(("S1c probe count", ok_modes,
+                f"outside→{m_out[0]}({m_out[1]}), in band→{m_in[0]}"
+                f"({m_in[1]}), illegal→{m_bad[0]}"))
 
     # S2
     plane = lambda x: x[2]
