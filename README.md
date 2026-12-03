@@ -79,7 +79,8 @@ Free surfaces are outside the operator's scope.
 * Concept DOI (all versions): https://doi.org/10.5281/zenodo.24420332
 * Code archive: https://doi.org/10.5281/zenodo.24587923
 * Repository: https://github.com/crystchrisxx-design/halo-probing
-* This release (v8-cpc): https://doi.org/10.5281/zenodo.24781515
+* This release (v8.1-cpc): https://doi.org/10.5281/zenodo.24783904
+* Previous release (v8-cpc): https://doi.org/10.5281/zenodo.24781515
 
 ## Licence
 
