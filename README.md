@@ -16,6 +16,7 @@ curved one), child particles are spawned by density, and the transfer is conserv
 * Python 3.9 or newer
 * NumPy (`pip install -r requirements.txt`)
 * No other dependency; single-threaded; about 50 MB for the 1-D suite and 1 GB for the 3-D cases.
+* Plotting is optional: the figure scripts need `pip install matplotlib`, nothing else does.
 
 ### Tested environments
 
