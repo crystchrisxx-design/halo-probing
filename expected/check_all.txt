@@ -1,0 +1,51 @@
+/Users/cryst/Documents/deepseek-harness/default-workspace/halo-probing/halo_core.py:110: RuntimeWarning: divide by zero encountered in matmul
+  ok = (d @ u > 0.7 * r) & (r < 2 * hh[I])
+/Users/cryst/Documents/deepseek-harness/default-workspace/halo-probing/halo_core.py:110: RuntimeWarning: overflow encountered in matmul
+  ok = (d @ u > 0.7 * r) & (r < 2 * hh[I])
+/Users/cryst/Documents/deepseek-harness/default-workspace/halo-probing/halo_core.py:110: RuntimeWarning: invalid value encountered in matmul
+  ok = (d @ u > 0.7 * r) & (r < 2 * hh[I])
+/Users/cryst/Documents/deepseek-harness/default-workspace/halo-probing/halo_core.py:347: RuntimeWarning: divide by zero encountered in matmul
+  back = Q @ cell
+/Users/cryst/Documents/deepseek-harness/default-workspace/halo-probing/halo_core.py:347: RuntimeWarning: overflow encountered in matmul
+  back = Q @ cell
+/Users/cryst/Documents/deepseek-harness/default-workspace/halo-probing/halo_core.py:347: RuntimeWarning: invalid value encountered in matmul
+  back = Q @ cell
+==============================================================================
+光晕点算法 · 从 0 完整检查
+==============================================================================
+
+A 探测器
+  [PASS] A1 6 向计数                  各向异性 1.000
+  [PASS] A2 方向化间距                  10.00 mm（真值 10）
+  [PASS] A3 复合尺度偏置                 ĥ/h = 1.0326
+
+A' 动态探针数量（template_for）
+  [PASS] A'1 带外 → 6 点              detector(6)
+  [PASS] A'2 平面带内 → 512            transition(512)
+  [PASS] A'3 曲面 R=10h → 稠密         transition(512)
+  [PASS] A'4 曲率 R=3h → 拒绝          off（curvature too strong (R/h=3.0 < 5.0)）
+  [PASS] A'5 层级过粗 → 拒绝             off（level too coarse (Δ/h=3.0)）
+  [PASS] A'6 由远及近切换                d→d→t→t→t→t→t
+
+B 过渡算子
+======================================================================
+halo_core self-check
+======================================================================
+  [PASS] S1 measure    anisotropy 1.000; spacing 10.0 mm
+  [PASS] S1b' U1 bias  lattice h_hat/h = 1.0388 (calibration, region-dependent)
+  [PASS] S1b detector  h_probe/h 1.033 (interior), spread 0.0000
+  [PASS] S1c probe countoutside→detector(6), in band→transition(512), illegal→off
+  [PASS] S2 gate       plane→analytic, R=10h→dense, R=3h rejected=True
+  [PASS] S3 compensate planar 0.363/0.188/0.033; dense8^3 0.144
+  [PASS] S4 spawn      500 = required 500 (s=10.0 mm)
+  [PASS] S5 transfer   mass drift 0.0e+00
+======================================================================
+
+C 动态回路（均匀态 / 守恒 / 谱波）
+  [PASS] C1 均匀态静止                  |u|=0.0e+00
+  [PASS] C2 质量守恒                   0.0e+00
+  [PASS] C3 波进入层级                  层级 ρ 幅度 7.72（>1% ρ0）
+
+==============================================================================
+汇总：13/13 项通过
+==============================================================================
