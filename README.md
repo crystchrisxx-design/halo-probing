@@ -1,5 +1,7 @@
 # HALOPROBE — reference implementation
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24420332.svg)](https://doi.org/10.5281/zenodo.24420332)
+
 Halo-probing transition operator for adaptive particle discretizations.
 Companion code to the manuscript submitted to *Computer Physics Communications*
 (article type: Computer Programs in Physics).
@@ -11,7 +13,7 @@ curved one), child particles are spawned by density, and the transfer is conserv
 
 ## Requirements
 
-* Python 3.8 or newer
+* Python 3.9 or newer
 * NumPy (`pip install -r requirements.txt`)
 * No other dependency; single-threaded; about 50 MB for the 1-D suite and 1 GB for the 3-D cases.
 
@@ -70,6 +72,13 @@ python3 paper-repro/cellfrac_sweep.py      # geometric volume fraction (negative
 The host solvers shipped here are written for validation, not production flow solvers.
 Far-field boundaries are wall images with hydrostatic pressure extrapolation.
 Free surfaces are outside the operator's scope.
+
+## Citation
+
+* Concept DOI (all versions): https://doi.org/10.5281/zenodo.24420332
+* Code archive: https://doi.org/10.5281/zenodo.24587923
+* Repository: https://github.com/crystchrisxx-design/halo-probing
+* A version DOI for this release (v8-cpc) will be added after the Zenodo release.
 
 ## Licence
 
